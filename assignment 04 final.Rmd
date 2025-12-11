@@ -1,0 +1,152 @@
+---
+title: "portfolio-assignment04"
+author: "Frederik Stendal Jessen, František Mayer, Isabella Magnoni Crowley, Anna Sophie Boutrup Lyngby"
+date: "2025-11-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, IMC}
+# load libraries.
+
+library(tidyverse)
+pacman::p_load(afex) # recommended package for running ANOVAs. (“Analysis of Factorial Experiments”)
+library(car) # for converting lm results to ANOVA results. 
+library(emmeans) # for post-hoc comparisons.
+library(WebPower) # to calculate the needed sample size
+```
+
+
+```{r, FSJ}
+#load data
+data <- read.csv("/work/CogSci_Methods01/portfolio-assignment04/data4.csv", sep = ";")
+
+#see the data 
+view(data)
+```
+
+```{r, FM}
+#making a ggplot just for a better visualasation of our data
+data$condition <- as.factor(data$condition)
+data %>% ggplot(aes(x = condition, y = total_time_sec)) +
+  geom_boxplot() +
+  theme_minimal()
+```
+After just a quick look at this plot we can tell that the means across conditions seem somewhat close, thus we will most likely get a p-value over alpha significance level (.05) and will not be able to reject null hypothesis possibly encountering type II error (falsely not rejecting the null hypothesis) due to small sample size. However, we still need to proceed by analysing our data statistically.
+
+```{r, FM}
+#we can see that there might be some outliers, let's calculate the mean and standard deviation and look at the data points one by one identifying the outliers as being 3 or more standart deviations from the mean or based on Cook's distance
+
+#I made seperate data frames for each condition to use for calculating the mean and calculating how many standard deviations each point is from the mean
+data_0 <- data%>%
+  filter(data$condition == 0)
+mean(data_0$total_time_sec)
+sd(data_0$total_time_sec)
+#mean for condition 0 = 93.032s
+
+data_1 <- data%>%
+  filter(data$condition == 1)
+mean(data_1$total_time_sec)
+#mean for condition 1 = 77.2578s
+
+data_2 <- data%>%
+  filter(data$condition == 2)
+mean(data_2$total_time_sec)
+#mean for condition 2 = 100.1536s
+
+#now lets z score them to see the deviations
+zscore_0 <- (data_0$total_time_sec - mean(data_0$total_time_sec)) / sd(data_0$total_time_sec)
+zscore_0
+#no point is 3SD away from the mean
+
+zscore_1 <- (data_1$total_time_sec - mean(data_1$total_time_sec)) / sd(data_1$total_time_sec)
+zscore_1 
+#no point is 3SD away from the mean
+
+zscore_2 <- (data_2$total_time_sec - mean(data_2$total_time_sec)) / sd(data_2$total_time_sec)
+zscore_2
+#no point is 3SD away from the mean
+```
+
+we found no outliers but to be sure let's look at cook's distance too
+
+```{r, IMC }
+model <- lm(total_time_sec ~ participant, data)
+plot(model, 4) #4 as we are only checking for influential cases
+```
+Participant 15 is over 0.5 of Cook's distance indicating an influential point, we will remove it to see how our data would look without it.
+
+```{r, ASBL}
+#we can see that participant number 15 is marked as an extreme value and thus could be tempering with our data and that's why we will remove him
+data <- data%>%
+  filter(data$total_time_sec < 235)
+```
+
+```{r, ASBL}
+#creating a model
+aov.model1<- afex::aov_ez(
+  id = "participant",                   # Identifies the subject variable
+  dv = "total_time_sec",                # Dependent variable
+  between = "condition",                # Between-subject factor
+  data = data,                          # Our data frame
+)
+summary(aov.model1)  
+```
+
+***Anova results discussion***
+There was no significant effect of any condition on the speed of completing the reading task, F(2, 11) = 1.8188, p = .2078.
+
+We will not proceed with post-hoc testing because we got high p-value in our anova testing (p = .2078) thus we could not reject our null hypothesis suggesting there is no significant difference between any of the means.
+
+```{r, FSJ}
+#3. Homoscedasticity #because it's between subjects design
+#making condition a factor
+data$condition <- as.factor(data$condition)
+
+#numerical test
+leveneTest(total_time_sec ~ condition, data)
+
+#4. Normality 
+#getting the residuals in a new variable
+model_residuals <- aov.model1$lm$residuals
+
+#visual inspection
+qqnorm(model_residuals, main="Q-Q plot of residuals")
+qqline(model_residuals, col= "red")
+
+#numerical test
+shapiro.test(model_residuals)
+```
+
+***ANOVA assumptions discussion***
+#1. independence of observations 
+Independence of observations is assured through our experimental design, so that all participant's data are independent from each other. 
+
+#2. Outcome being continuous 
+The outcome variable is reading time in seconds (continuous).
+
+#3. Homoscedasticity
+P-value of 0.1253 in Levene's test for homoscedasticity indicates equal variance of residuals across our 3 levels and complies with this assumption.
+
+#4. Normal distribution
+Shapiro-Wilk test is above significant alpha level of p-value and therefore data is considered normally distributed.
+
+
+All assumptions were met yet we still did not get significant value of p likely due to small sample size so we will calculate the sample size needed for that.
+```{r, IMC}
+# f = effect size of 0.22 as based on previous literature
+# k = 3 as we had 3 groups
+# alpha = 0.05 as that is standard practice
+# power = 0.8 as said in the template to use
+needed_sample_size <- wp.anova( f = 0.22,
+                                k = 3,
+                                n = NULL,
+                                alpha = 0.05,
+                                power = 0.8,
+                                type = "overall")
+needed_sample_size$n
+```
+
